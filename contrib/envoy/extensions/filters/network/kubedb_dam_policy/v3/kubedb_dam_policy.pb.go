@@ -27,10 +27,12 @@ const (
 type PolicyRule_Action int32
 
 const (
-	// Permit the statement and debug-log the match.
+	// Record the match. Decides nothing: the statement is permitted or
+	// refused by the ALLOW and DENY rules alone. The default, so a rule
+	// written without an action observes rather than grants.
 	PolicyRule_LOG PolicyRule_Action = 0
-	// Permit the statement, emit a counter and stamp the match into dynamic
-	// metadata. Raises attention without interfering with the connection.
+	// Record the match and raise it: emit a counter and an info log line.
+	// Decides nothing, like LOG.
 	PolicyRule_ALERT PolicyRule_Action = 1
 	// Drop the connection. Surfaces to the client as the protocol-appropriate
 	// disconnect (Postgres FATAL, MySQL CR_SERVER_LOST, MongoDB
@@ -39,8 +41,7 @@ const (
 	// Beats a matching ALLOW regardless of declared order: a carve-out from an
 	// allowlist must not depend on where somebody put it in the list.
 	PolicyRule_DENY PolicyRule_Action = 2
-	// Permit the statement, silently. LOG and ALERT permit too; ALLOW is the
-	// one that records nothing, for traffic that is simply expected.
+	// Permit the statement. The only action that grants.
 	PolicyRule_ALLOW PolicyRule_Action = 3
 )
 
@@ -161,14 +162,15 @@ type KubeDbDamPolicy struct {
 	// Precedence is by action, not by position, so a misordered rule cannot
 	// silently open something:
 	//
-	//  1. any matching “DENY“ -> denied
-	//  2. any other match       -> permitted
-	//  3. no match at all       -> denied, implicitly
+	//  1. any matching “DENY“  -> denied
+	//  2. any matching “ALLOW“ -> permitted
+	//  3. otherwise              -> denied, implicitly
 	//
-	// Only “DENY“ refuses. “ALLOW“ permits silently, “LOG“ permits and
-	// records, “ALERT“ permits and raises -- so a rule set made entirely of
-	// “LOG“ rules is a valid allowlist: it permits what it logs, and the
-	// implicit rule refuses the rest.
+	// Only “ALLOW“ grants and only “DENY“ refuses. “LOG“ and “ALERT“
+	// observe: a match is stamped into the dynamic metadata with its severity
+	// (“LOG“ to record, “ALERT“ to raise) and takes no part in the
+	// decision. A rule set of nothing but “LOG“ rules therefore refuses every
+	// statement -- while recording the ones it matched.
 	Rules []*PolicyRule `protobuf:"bytes,2,rep,name=rules,proto3" json:"rules,omitempty"`
 	// Simulation mode: matches still record metrics and the “simulated_match“
 	// metadata flag, but Deny is not enforced. Safe staging for new rule sets

@@ -148,7 +148,7 @@ func (PostgresProxy_MaskingRule_Type) EnumDescriptor() ([]byte, []int) {
 	return file_contrib_envoy_extensions_filters_network_postgres_proxy_v3alpha_postgres_proxy_proto_rawDescGZIP(), []int{0, 1, 0}
 }
 
-// [#next-free-field: 12]
+// [#next-free-field: 15]
 type PostgresProxy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The human readable prefix to use when emitting :ref:`statistics
@@ -203,8 +203,22 @@ type PostgresProxy struct {
 	RiskAlertThreshold uint32                      `protobuf:"varint,8,opt,name=risk_alert_threshold,json=riskAlertThreshold,proto3" json:"risk_alert_threshold,omitempty"`
 	RiskBlockThreshold uint32                      `protobuf:"varint,9,opt,name=risk_block_threshold,json=riskBlockThreshold,proto3" json:"risk_block_threshold,omitempty"`
 	DamCatalogs        []*PostgresProxy_DamCatalog `protobuf:"bytes,13,rep,name=dam_catalogs,json=damCatalogs,proto3" json:"dam_catalogs,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Whether this listener does the work the DAM filters downstream of it need:
+	// building the per-statement envelope (normalized text, hash, tables,
+	// detector results, identity), the response record (row and byte counts,
+	// DLP), the masking pass, and the dynamic metadata that
+	// “kubedb_dam_policy“ and “kubedb_dam_audit“ read.
+	//
+	// Defaults to false, and false skips all of it -- including masking and DLP,
+	// even when “dam_catalogs“ is populated. The control plane sets it to true
+	// for a database that an access, masking or audit policy targets, and leaves
+	// it unset for one that nothing targets, so a database nobody manages pays
+	// nothing for the DAM code. TLS negotiation, the existing statement and
+	// message counters, and the SQL-parsing metadata
+	// (“enable_sql_parsing“) are not affected by this field.
+	DamEnabled    bool `protobuf:"varint,14,opt,name=dam_enabled,json=damEnabled,proto3" json:"dam_enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PostgresProxy) Reset() {
@@ -306,6 +320,13 @@ func (x *PostgresProxy) GetDamCatalogs() []*PostgresProxy_DamCatalog {
 		return x.DamCatalogs
 	}
 	return nil
+}
+
+func (x *PostgresProxy) GetDamEnabled() bool {
+	if x != nil {
+		return x.DamEnabled
+	}
+	return false
 }
 
 // KubeDB-DAM PII patterns (spec §5.8 DLP). Each pattern is an RE2 regex
@@ -623,7 +644,7 @@ var File_contrib_envoy_extensions_filters_network_postgres_proxy_v3alpha_postgre
 
 const file_contrib_envoy_extensions_filters_network_postgres_proxy_v3alpha_postgres_proxy_proto_rawDesc = "" +
 	"\n" +
-	"Tcontrib/envoy/extensions/filters/network/postgres_proxy/v3alpha/postgres_proxy.proto\x127envoy.extensions.filters.network.postgres_proxy.v3alpha\x1a\x1egoogle/protobuf/wrappers.proto\x1a#envoy/annotations/deprecation.proto\x1a\x1dudpa/annotations/status.proto\x1a\x17validate/validate.proto\x1a'envoy/config/trace/v3/http_tracer.proto\"\x98\r\n" +
+	"Tcontrib/envoy/extensions/filters/network/postgres_proxy/v3alpha/postgres_proxy.proto\x127envoy.extensions.filters.network.postgres_proxy.v3alpha\x1a\x1egoogle/protobuf/wrappers.proto\x1a#envoy/annotations/deprecation.proto\x1a\x1dudpa/annotations/status.proto\x1a\x17validate/validate.proto\x1a'envoy/config/trace/v3/http_tracer.proto\"\xb9\r\n" +
 	"\rPostgresProxy\x12(\n" +
 	"\vstat_prefix\x18\x01 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\n" +
 	"statPrefix\x12H\n" +
@@ -635,7 +656,9 @@ const file_contrib_envoy_extensions_filters_network_postgres_proxy_v3alpha_postg
 	"\x1bblock_decision_metadata_key\x18\a \x01(\tR\x18blockDecisionMetadataKey\x129\n" +
 	"\x14risk_alert_threshold\x18\b \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskAlertThreshold\x129\n" +
 	"\x14risk_block_threshold\x18\t \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskBlockThreshold\x12t\n" +
-	"\fdam_catalogs\x18\r \x03(\v2Q.envoy.extensions.filters.network.postgres_proxy.v3alpha.PostgresProxy.DamCatalogR\vdamCatalogs\x1a?\n" +
+	"\fdam_catalogs\x18\r \x03(\v2Q.envoy.extensions.filters.network.postgres_proxy.v3alpha.PostgresProxy.DamCatalogR\vdamCatalogs\x12\x1f\n" +
+	"\vdam_enabled\x18\x0e \x01(\bR\n" +
+	"damEnabled\x1a?\n" +
 	"\n" +
 	"PiiPattern\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +

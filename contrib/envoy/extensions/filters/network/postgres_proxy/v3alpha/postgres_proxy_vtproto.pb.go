@@ -250,6 +250,16 @@ func (m *PostgresProxy) MarshalToSizedBufferVTStrict(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.DamEnabled {
+		i--
+		if m.DamEnabled {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x70
+	}
 	if len(m.DamCatalogs) > 0 {
 		for iNdEx := len(m.DamCatalogs) - 1; iNdEx >= 0; iNdEx-- {
 			size, err := m.DamCatalogs[iNdEx].MarshalToSizedBufferVTStrict(dAtA[:i])
@@ -478,6 +488,9 @@ func (m *PostgresProxy) SizeVT() (n int) {
 			l = e.SizeVT()
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	if m.DamEnabled {
+		n += 2
 	}
 	n += len(m.unknownFields)
 	return n

@@ -71,6 +71,173 @@ func (m *MySQLProxy) validate(all bool) error {
 
 	// no validation rules for AccessLog
 
+	if all {
+		switch v := interface{}(m.GetAuditLog()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, MySQLProxyValidationError{
+					field:  "AuditLog",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, MySQLProxyValidationError{
+					field:  "AuditLog",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetAuditLog()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return MySQLProxyValidationError{
+				field:  "AuditLog",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
+
+	// no validation rules for TerminateDownstreamTls
+
+	// no validation rules for UpstreamTls
+
+	if all {
+		switch v := interface{}(m.GetEnableDecoding()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, MySQLProxyValidationError{
+					field:  "EnableDecoding",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, MySQLProxyValidationError{
+					field:  "EnableDecoding",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetEnableDecoding()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return MySQLProxyValidationError{
+				field:  "EnableDecoding",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
+
+	// no validation rules for BlockDecisionMetadataKey
+
+	if m.GetRiskAlertThreshold() > 100 {
+		err := MySQLProxyValidationError{
+			field:  "RiskAlertThreshold",
+			reason: "value must be less than or equal to 100",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if m.GetRiskBlockThreshold() > 100 {
+		err := MySQLProxyValidationError{
+			field:  "RiskBlockThreshold",
+			reason: "value must be less than or equal to 100",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	for idx, item := range m.GetDamPiiPatterns() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MySQLProxyValidationError{
+						field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MySQLProxyValidationError{
+						field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return MySQLProxyValidationError{
+					field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	for idx, item := range m.GetDamMaskingRules() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MySQLProxyValidationError{
+						field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MySQLProxyValidationError{
+						field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return MySQLProxyValidationError{
+					field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	if m.GetDamDlpMaxHitsPerPattern() > 65535 {
+		err := MySQLProxyValidationError{
+			field:  "DamDlpMaxHitsPerPattern",
+			reason: "value must be less than or equal to 65535",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for DamEnabled
+
 	if len(errors) > 0 {
 		return MySQLProxyMultiError(errors)
 	}
@@ -147,3 +314,248 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = MySQLProxyValidationError{}
+
+// Validate checks the field values on MySQLProxy_PiiPattern with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *MySQLProxy_PiiPattern) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MySQLProxy_PiiPattern with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// MySQLProxy_PiiPatternMultiError, or nil if none found.
+func (m *MySQLProxy_PiiPattern) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MySQLProxy_PiiPattern) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Name
+
+	if utf8.RuneCountInString(m.GetRegex()) < 1 {
+		err := MySQLProxy_PiiPatternValidationError{
+			field:  "Regex",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return MySQLProxy_PiiPatternMultiError(errors)
+	}
+
+	return nil
+}
+
+// MySQLProxy_PiiPatternMultiError is an error wrapping multiple validation
+// errors returned by MySQLProxy_PiiPattern.ValidateAll() if the designated
+// constraints aren't met.
+type MySQLProxy_PiiPatternMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MySQLProxy_PiiPatternMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MySQLProxy_PiiPatternMultiError) AllErrors() []error { return m }
+
+// MySQLProxy_PiiPatternValidationError is the validation error returned by
+// MySQLProxy_PiiPattern.Validate if the designated constraints aren't met.
+type MySQLProxy_PiiPatternValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e MySQLProxy_PiiPatternValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e MySQLProxy_PiiPatternValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e MySQLProxy_PiiPatternValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e MySQLProxy_PiiPatternValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e MySQLProxy_PiiPatternValidationError) ErrorName() string {
+	return "MySQLProxy_PiiPatternValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e MySQLProxy_PiiPatternValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sMySQLProxy_PiiPattern.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = MySQLProxy_PiiPatternValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = MySQLProxy_PiiPatternValidationError{}
+
+// Validate checks the field values on MySQLProxy_MaskingRule with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *MySQLProxy_MaskingRule) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MySQLProxy_MaskingRule with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// MySQLProxy_MaskingRuleMultiError, or nil if none found.
+func (m *MySQLProxy_MaskingRule) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MySQLProxy_MaskingRule) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := MySQLProxy_MaskingRuleValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(m.GetColumns()) < 1 {
+		err := MySQLProxy_MaskingRuleValidationError{
+			field:  "Columns",
+			reason: "value must contain at least 1 item(s)",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for Type
+
+	// no validation rules for ShowLast
+
+	// no validation rules for MaskChar
+
+	if len(errors) > 0 {
+		return MySQLProxy_MaskingRuleMultiError(errors)
+	}
+
+	return nil
+}
+
+// MySQLProxy_MaskingRuleMultiError is an error wrapping multiple validation
+// errors returned by MySQLProxy_MaskingRule.ValidateAll() if the designated
+// constraints aren't met.
+type MySQLProxy_MaskingRuleMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MySQLProxy_MaskingRuleMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MySQLProxy_MaskingRuleMultiError) AllErrors() []error { return m }
+
+// MySQLProxy_MaskingRuleValidationError is the validation error returned by
+// MySQLProxy_MaskingRule.Validate if the designated constraints aren't met.
+type MySQLProxy_MaskingRuleValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e MySQLProxy_MaskingRuleValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e MySQLProxy_MaskingRuleValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e MySQLProxy_MaskingRuleValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e MySQLProxy_MaskingRuleValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e MySQLProxy_MaskingRuleValidationError) ErrorName() string {
+	return "MySQLProxy_MaskingRuleValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e MySQLProxy_MaskingRuleValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sMySQLProxy_MaskingRule.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = MySQLProxy_MaskingRuleValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = MySQLProxy_MaskingRuleValidationError{}

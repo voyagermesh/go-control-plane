@@ -191,6 +191,8 @@ func (m *PostgresProxy) validate(all bool) error {
 
 	}
 
+	// no validation rules for DamEnabled
+
 	if len(errors) > 0 {
 		return PostgresProxyMultiError(errors)
 	}

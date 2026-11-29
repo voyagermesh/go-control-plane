@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.10
 // 	protoc        (unknown)
-// source: mysql_proxy.proto
+// source: contrib/envoy/extensions/filters/network/mysql_proxy/v3/mysql_proxy.proto
 
 package mysql_proxyv3
 
@@ -25,6 +25,52 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type MySQLProxy_MaskingRule_Type int32
+
+const (
+	MySQLProxy_MaskingRule_FULL    MySQLProxy_MaskingRule_Type = 0
+	MySQLProxy_MaskingRule_PARTIAL MySQLProxy_MaskingRule_Type = 1
+)
+
+// Enum value maps for MySQLProxy_MaskingRule_Type.
+var (
+	MySQLProxy_MaskingRule_Type_name = map[int32]string{
+		0: "FULL",
+		1: "PARTIAL",
+	}
+	MySQLProxy_MaskingRule_Type_value = map[string]int32{
+		"FULL":    0,
+		"PARTIAL": 1,
+	}
+)
+
+func (x MySQLProxy_MaskingRule_Type) Enum() *MySQLProxy_MaskingRule_Type {
+	p := new(MySQLProxy_MaskingRule_Type)
+	*p = x
+	return p
+}
+
+func (x MySQLProxy_MaskingRule_Type) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MySQLProxy_MaskingRule_Type) Descriptor() protoreflect.EnumDescriptor {
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_enumTypes[0].Descriptor()
+}
+
+func (MySQLProxy_MaskingRule_Type) Type() protoreflect.EnumType {
+	return &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_enumTypes[0]
+}
+
+func (x MySQLProxy_MaskingRule_Type) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MySQLProxy_MaskingRule_Type.Descriptor instead.
+func (MySQLProxy_MaskingRule_Type) EnumDescriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescGZIP(), []int{0, 1, 0}
+}
+
 type MySQLProxy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The human readable prefix to use when emitting :ref:`statistics
@@ -39,13 +85,54 @@ type MySQLProxy struct {
 	// Controls whether SQL statements received in Frontend Query messages
 	// are decoded. Defaults to true.
 	EnableDecoding *wrapperspb.BoolValue `protobuf:"bytes,6,opt,name=enable_decoding,json=enableDecoding,proto3" json:"enable_decoding,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// KubeDB-DAM block hook. When non-empty, the filter, on every onData pass,
+	// checks the connection's dynamic metadata under
+	// “envoy.filters.network.mysql_proxy“ for a boolean field with this
+	// name. If the field is present and true, the filter closes the
+	// connection. MySQL clients receive "Lost connection to MySQL server
+	// during query" (CR_SERVER_LOST), equivalent to KILL CONNECTION.
+	// Intended to be set by a downstream policy filter (CEL/WASM) after
+	// evaluating the “query.*“ metadata the filter emits.
+	BlockDecisionMetadataKey string `protobuf:"bytes,7,opt,name=block_decision_metadata_key,json=blockDecisionMetadataKey,proto3" json:"block_decision_metadata_key,omitempty"`
+	// Per-spec §5.3 risk thresholds for the built-in DAM detector pack.
+	// Defaults: alert=50, block=80. A value of 0 leaves the corresponding
+	// “dam_risk_score_above_alert“ / “dam_risk_score_above_block“ counter
+	// unincremented.
+	RiskAlertThreshold uint32                    `protobuf:"varint,8,opt,name=risk_alert_threshold,json=riskAlertThreshold,proto3" json:"risk_alert_threshold,omitempty"`
+	RiskBlockThreshold uint32                    `protobuf:"varint,9,opt,name=risk_block_threshold,json=riskBlockThreshold,proto3" json:"risk_block_threshold,omitempty"`
+	DamPiiPatterns     []*MySQLProxy_PiiPattern  `protobuf:"bytes,10,rep,name=dam_pii_patterns,json=damPiiPatterns,proto3" json:"dam_pii_patterns,omitempty"`
+	DamMaskingRules    []*MySQLProxy_MaskingRule `protobuf:"bytes,11,rep,name=dam_masking_rules,json=damMaskingRules,proto3" json:"dam_masking_rules,omitempty"`
+	// Per-pattern per-chunk DLP match cap. The MySQL scanner walks every
+	// backend chunk via “RE2::FindAndConsume“ so
+	// “request.response.pii_count“ counts ACTUAL match occurrences
+	// (not the per-chunk one-hit form used in the v1 DLP shipped in
+	// #676). Each pattern stops after this many hits within a single
+	// chunk to keep regex CPU finite on pathological responses.
+	//
+	// 0 = use the default cap of 64. A value of 1 reproduces the v1
+	// one-hit-per-chunk semantics.
+	DamDlpMaxHitsPerPattern uint32 `protobuf:"varint,12,opt,name=dam_dlp_max_hits_per_pattern,json=damDlpMaxHitsPerPattern,proto3" json:"dam_dlp_max_hits_per_pattern,omitempty"`
+	// Whether this listener does the work the DAM filters downstream of it need:
+	// building the per-statement envelope (normalized text, hash, tables,
+	// detector results, identity), the prepared-statement tracking behind it, the
+	// masking pass, the response DLP scan, and the dynamic metadata that
+	// “kubedb_dam_policy“ and “kubedb_dam_audit“ read.
+	//
+	// Defaults to false, and false skips all of it -- including masking and DLP,
+	// even when “dam_masking_rules“ or “dam_pii_patterns“ are populated. The
+	// control plane sets it to true for a database that an access, masking or
+	// audit policy targets, and leaves it unset for one that nothing targets, so a
+	// database nobody manages pays nothing for the DAM code. TLS negotiation, the
+	// login and query counters, and the SQL-parsing metadata are not affected by
+	// this field (“enable_decoding“ still controls those).
+	DamEnabled    bool `protobuf:"varint,13,opt,name=dam_enabled,json=damEnabled,proto3" json:"dam_enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MySQLProxy) Reset() {
 	*x = MySQLProxy{}
-	mi := &file_mysql_proxy_proto_msgTypes[0]
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -57,7 +144,7 @@ func (x *MySQLProxy) String() string {
 func (*MySQLProxy) ProtoMessage() {}
 
 func (x *MySQLProxy) ProtoReflect() protoreflect.Message {
-	mi := &file_mysql_proxy_proto_msgTypes[0]
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -70,7 +157,7 @@ func (x *MySQLProxy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MySQLProxy.ProtoReflect.Descriptor instead.
 func (*MySQLProxy) Descriptor() ([]byte, []int) {
-	return file_mysql_proxy_proto_rawDescGZIP(), []int{0}
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *MySQLProxy) GetStatPrefix() string {
@@ -115,11 +202,224 @@ func (x *MySQLProxy) GetEnableDecoding() *wrapperspb.BoolValue {
 	return nil
 }
 
-var File_mysql_proxy_proto protoreflect.FileDescriptor
+func (x *MySQLProxy) GetBlockDecisionMetadataKey() string {
+	if x != nil {
+		return x.BlockDecisionMetadataKey
+	}
+	return ""
+}
 
-const file_mysql_proxy_proto_rawDesc = "" +
+func (x *MySQLProxy) GetRiskAlertThreshold() uint32 {
+	if x != nil {
+		return x.RiskAlertThreshold
+	}
+	return 0
+}
+
+func (x *MySQLProxy) GetRiskBlockThreshold() uint32 {
+	if x != nil {
+		return x.RiskBlockThreshold
+	}
+	return 0
+}
+
+func (x *MySQLProxy) GetDamPiiPatterns() []*MySQLProxy_PiiPattern {
+	if x != nil {
+		return x.DamPiiPatterns
+	}
+	return nil
+}
+
+func (x *MySQLProxy) GetDamMaskingRules() []*MySQLProxy_MaskingRule {
+	if x != nil {
+		return x.DamMaskingRules
+	}
+	return nil
+}
+
+func (x *MySQLProxy) GetDamDlpMaxHitsPerPattern() uint32 {
+	if x != nil {
+		return x.DamDlpMaxHitsPerPattern
+	}
+	return 0
+}
+
+func (x *MySQLProxy) GetDamEnabled() bool {
+	if x != nil {
+		return x.DamEnabled
+	}
+	return false
+}
+
+// KubeDB-DAM PII patterns (spec §5.8 DLP). Each pattern is an RE2 regex
+// matched as a partial match against backend → client bytes once the
+// filter observes a “COM_QUERY“. Note: unlike the Postgres DLP path,
+// mysql_proxy doesn't parse result-set rows today — bytes are scanned
+// as a flat stream, so matches may fire on column-metadata or packet
+// headers. Pattern authors should use word boundaries / anchors as
+// appropriate. Volume-based DLP rules (“response.pii_count > N“) still
+// work correctly; precise per-row attribution is queued for a follow-up
+// that adds a Text-Resultset parser.
+type MySQLProxy_PiiPattern struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Regex         string                 `protobuf:"bytes,2,opt,name=regex,proto3" json:"regex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MySQLProxy_PiiPattern) Reset() {
+	*x = MySQLProxy_PiiPattern{}
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MySQLProxy_PiiPattern) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MySQLProxy_PiiPattern) ProtoMessage() {}
+
+func (x *MySQLProxy_PiiPattern) ProtoReflect() protoreflect.Message {
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MySQLProxy_PiiPattern.ProtoReflect.Descriptor instead.
+func (*MySQLProxy_PiiPattern) Descriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *MySQLProxy_PiiPattern) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MySQLProxy_PiiPattern) GetRegex() string {
+	if x != nil {
+		return x.Regex
+	}
+	return ""
+}
+
+// KubeDB-DAM column-level masking rules (spec §5.5). When a backend
+// Text Resultset row arrives, the filter rewrites field values for
+// columns that match a configured rule. v1 supports same-length
+// character replacement only (FULL / PARTIAL) — the field's length-
+// encoded prefix is unchanged, so no packet-length recompute is
+// needed. Format-preserving / hash / tokenize / nullify masks are
+// queued for a follow-up.
+//
+// Column matching is by **name only**, case-insensitive; schema-
+// qualified matching (“payments.card_number“) is not yet supported.
+//
+// “exempt_roles“ is checked against “request.identity.roles“ on
+// the connection's dynamic metadata under
+// “envoy.filters.network.kubedb_dam_session“. If the session filter
+// isn't deployed, no role matches and every rule applies — safe
+// default.
+//
+// Mirrors the PostgresProxy MaskingRule shape so a single CRD form on
+// the control-plane side can produce both filter configs.
+type MySQLProxy_MaskingRule struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Id            string                      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Columns       []string                    `protobuf:"bytes,2,rep,name=columns,proto3" json:"columns,omitempty"`
+	Type          MySQLProxy_MaskingRule_Type `protobuf:"varint,3,opt,name=type,proto3,enum=envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy_MaskingRule_Type" json:"type,omitempty"`
+	ShowLast      uint32                      `protobuf:"varint,4,opt,name=show_last,json=showLast,proto3" json:"show_last,omitempty"`
+	MaskChar      string                      `protobuf:"bytes,5,opt,name=mask_char,json=maskChar,proto3" json:"mask_char,omitempty"`
+	ExemptRoles   []string                    `protobuf:"bytes,6,rep,name=exempt_roles,json=exemptRoles,proto3" json:"exempt_roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MySQLProxy_MaskingRule) Reset() {
+	*x = MySQLProxy_MaskingRule{}
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MySQLProxy_MaskingRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MySQLProxy_MaskingRule) ProtoMessage() {}
+
+func (x *MySQLProxy_MaskingRule) ProtoReflect() protoreflect.Message {
+	mi := &file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MySQLProxy_MaskingRule.ProtoReflect.Descriptor instead.
+func (*MySQLProxy_MaskingRule) Descriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescGZIP(), []int{0, 1}
+}
+
+func (x *MySQLProxy_MaskingRule) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MySQLProxy_MaskingRule) GetColumns() []string {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *MySQLProxy_MaskingRule) GetType() MySQLProxy_MaskingRule_Type {
+	if x != nil {
+		return x.Type
+	}
+	return MySQLProxy_MaskingRule_FULL
+}
+
+func (x *MySQLProxy_MaskingRule) GetShowLast() uint32 {
+	if x != nil {
+		return x.ShowLast
+	}
+	return 0
+}
+
+func (x *MySQLProxy_MaskingRule) GetMaskChar() string {
+	if x != nil {
+		return x.MaskChar
+	}
+	return ""
+}
+
+func (x *MySQLProxy_MaskingRule) GetExemptRoles() []string {
+	if x != nil {
+		return x.ExemptRoles
+	}
+	return nil
+}
+
+var File_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto protoreflect.FileDescriptor
+
+const file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDesc = "" +
 	"\n" +
-	"\x11mysql_proxy.proto\x12/envoy.extensions.filters.network.mysql_proxy.v3\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\x1a'envoy/config/trace/v3/http_tracer.proto\"\xfd\x02\n" +
+	"Icontrib/envoy/extensions/filters/network/mysql_proxy/v3/mysql_proxy.proto\x12/envoy.extensions.filters.network.mysql_proxy.v3\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\x1a'envoy/config/trace/v3/http_tracer.proto\"\xf0\t\n" +
 	"\n" +
 	"MySQLProxy\x12(\n" +
 	"\vstat_prefix\x18\x01 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\n" +
@@ -129,58 +429,89 @@ const file_mysql_proxy_proto_rawDesc = "" +
 	"\taudit_log\x18\x03 \x01(\v2#.envoy.config.trace.v3.Tracing.HttpR\bauditLog\x128\n" +
 	"\x18terminate_downstream_tls\x18\x04 \x01(\bR\x16terminateDownstreamTls\x12!\n" +
 	"\fupstream_tls\x18\x05 \x01(\bR\vupstreamTls\x12C\n" +
-	"\x0fenable_decoding\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x0eenableDecoding:B\x9aň\x1e=\n" +
+	"\x0fenable_decoding\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x0eenableDecoding\x12=\n" +
+	"\x1bblock_decision_metadata_key\x18\a \x01(\tR\x18blockDecisionMetadataKey\x129\n" +
+	"\x14risk_alert_threshold\x18\b \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskAlertThreshold\x129\n" +
+	"\x14risk_block_threshold\x18\t \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskBlockThreshold\x12p\n" +
+	"\x10dam_pii_patterns\x18\n" +
+	" \x03(\v2F.envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.PiiPatternR\x0edamPiiPatterns\x12s\n" +
+	"\x11dam_masking_rules\x18\v \x03(\v2G.envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRuleR\x0fdamMaskingRules\x12H\n" +
+	"\x1cdam_dlp_max_hits_per_pattern\x18\f \x01(\rB\t\xfaB\x06*\x04\x18\xff\xff\x03R\x17damDlpMaxHitsPerPattern\x12\x1f\n" +
+	"\vdam_enabled\x18\r \x01(\bR\n" +
+	"damEnabled\x1a?\n" +
+	"\n" +
+	"PiiPattern\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\x05regex\x18\x02 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x05regex\x1a\xa8\x02\n" +
+	"\vMaskingRule\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x02id\x12\"\n" +
+	"\acolumns\x18\x02 \x03(\tB\b\xfaB\x05\x92\x01\x02\b\x01R\acolumns\x12`\n" +
+	"\x04type\x18\x03 \x01(\x0e2L.envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule.TypeR\x04type\x12\x1b\n" +
+	"\tshow_last\x18\x04 \x01(\rR\bshowLast\x12\x1b\n" +
+	"\tmask_char\x18\x05 \x01(\tR\bmaskChar\x12!\n" +
+	"\fexempt_roles\x18\x06 \x03(\tR\vexemptRoles\"\x1d\n" +
+	"\x04Type\x12\b\n" +
+	"\x04FULL\x10\x00\x12\v\n" +
+	"\aPARTIAL\x10\x01:B\x9aň\x1e=\n" +
 	";envoy.config.filter.network.mysql_proxy.v1alpha1.MySQLProxyB\xc8\x01\xba\x80\xc8\xd1\x06\x02\x10\x02\n" +
 	"=io.envoyproxy.envoy.extensions.filters.network.mysql_proxy.v3B\x0fMysqlProxyProtoP\x01Zlgithub.com/envoyproxy/go-control-plane/contrib/envoy/extensions/filters/network/mysql_proxy/v3;mysql_proxyv3b\x06proto3"
 
 var (
-	file_mysql_proxy_proto_rawDescOnce sync.Once
-	file_mysql_proxy_proto_rawDescData []byte
+	file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescOnce sync.Once
+	file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescData []byte
 )
 
-func file_mysql_proxy_proto_rawDescGZIP() []byte {
-	file_mysql_proxy_proto_rawDescOnce.Do(func() {
-		file_mysql_proxy_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_mysql_proxy_proto_rawDesc), len(file_mysql_proxy_proto_rawDesc)))
+func file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescGZIP() []byte {
+	file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescOnce.Do(func() {
+		file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDesc), len(file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDesc)))
 	})
-	return file_mysql_proxy_proto_rawDescData
+	return file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDescData
 }
 
-var file_mysql_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
-var file_mysql_proxy_proto_goTypes = []any{
-	(*MySQLProxy)(nil),           // 0: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy
-	(*v3.Tracing_Http)(nil),      // 1: envoy.config.trace.v3.Tracing.Http
-	(*wrapperspb.BoolValue)(nil), // 2: google.protobuf.BoolValue
+var file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_goTypes = []any{
+	(MySQLProxy_MaskingRule_Type)(0), // 0: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule.Type
+	(*MySQLProxy)(nil),               // 1: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy
+	(*MySQLProxy_PiiPattern)(nil),    // 2: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.PiiPattern
+	(*MySQLProxy_MaskingRule)(nil),   // 3: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule
+	(*v3.Tracing_Http)(nil),          // 4: envoy.config.trace.v3.Tracing.Http
+	(*wrapperspb.BoolValue)(nil),     // 5: google.protobuf.BoolValue
 }
-var file_mysql_proxy_proto_depIdxs = []int32{
-	1, // 0: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.audit_log:type_name -> envoy.config.trace.v3.Tracing.Http
-	2, // 1: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.enable_decoding:type_name -> google.protobuf.BoolValue
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+var file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_depIdxs = []int32{
+	4, // 0: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.audit_log:type_name -> envoy.config.trace.v3.Tracing.Http
+	5, // 1: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.enable_decoding:type_name -> google.protobuf.BoolValue
+	2, // 2: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.dam_pii_patterns:type_name -> envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.PiiPattern
+	3, // 3: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.dam_masking_rules:type_name -> envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule
+	0, // 4: envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule.type:type_name -> envoy.extensions.filters.network.mysql_proxy.v3.MySQLProxy.MaskingRule.Type
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
-func init() { file_mysql_proxy_proto_init() }
-func file_mysql_proxy_proto_init() {
-	if File_mysql_proxy_proto != nil {
+func init() { file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_init() }
+func file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_init() {
+	if File_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mysql_proxy_proto_rawDesc), len(file_mysql_proxy_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDesc), len(file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_rawDesc)),
+			NumEnums:      1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_mysql_proxy_proto_goTypes,
-		DependencyIndexes: file_mysql_proxy_proto_depIdxs,
-		MessageInfos:      file_mysql_proxy_proto_msgTypes,
+		GoTypes:           file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_goTypes,
+		DependencyIndexes: file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_depIdxs,
+		EnumInfos:         file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_enumTypes,
+		MessageInfos:      file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_msgTypes,
 	}.Build()
-	File_mysql_proxy_proto = out.File
-	file_mysql_proxy_proto_goTypes = nil
-	file_mysql_proxy_proto_depIdxs = nil
+	File_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto = out.File
+	file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_goTypes = nil
+	file_contrib_envoy_extensions_filters_network_mysql_proxy_v3_mysql_proxy_proto_depIdxs = nil
 }

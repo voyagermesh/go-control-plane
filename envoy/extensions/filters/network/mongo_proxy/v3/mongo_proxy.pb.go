@@ -24,7 +24,53 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// [#next-free-field: 6]
+type MongoProxy_MaskingRule_Type int32
+
+const (
+	MongoProxy_MaskingRule_FULL    MongoProxy_MaskingRule_Type = 0
+	MongoProxy_MaskingRule_PARTIAL MongoProxy_MaskingRule_Type = 1
+)
+
+// Enum value maps for MongoProxy_MaskingRule_Type.
+var (
+	MongoProxy_MaskingRule_Type_name = map[int32]string{
+		0: "FULL",
+		1: "PARTIAL",
+	}
+	MongoProxy_MaskingRule_Type_value = map[string]int32{
+		"FULL":    0,
+		"PARTIAL": 1,
+	}
+)
+
+func (x MongoProxy_MaskingRule_Type) Enum() *MongoProxy_MaskingRule_Type {
+	p := new(MongoProxy_MaskingRule_Type)
+	*p = x
+	return p
+}
+
+func (x MongoProxy_MaskingRule_Type) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MongoProxy_MaskingRule_Type) Descriptor() protoreflect.EnumDescriptor {
+	return file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_enumTypes[0].Descriptor()
+}
+
+func (MongoProxy_MaskingRule_Type) Type() protoreflect.EnumType {
+	return &file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_enumTypes[0]
+}
+
+func (x MongoProxy_MaskingRule_Type) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MongoProxy_MaskingRule_Type.Descriptor instead.
+func (MongoProxy_MaskingRule_Type) EnumDescriptor() ([]byte, []int) {
+	return file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDescGZIP(), []int{0, 1, 0}
+}
+
+// [#next-free-field: 13]
 type MongoProxy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The human readable prefix to use when emitting :ref:`statistics
@@ -45,7 +91,51 @@ type MongoProxy struct {
 	// List of commands to emit metrics for. Defaults to "delete", "insert", and "update".
 	// Note that metrics will not be emitted for "find" commands, since those are considered
 	// queries, and metrics for those are emitted under a dedicated "query" namespace.
-	Commands      []string `protobuf:"bytes,5,rep,name=commands,proto3" json:"commands,omitempty"`
+	Commands []string `protobuf:"bytes,5,rep,name=commands,proto3" json:"commands,omitempty"`
+	// KubeDB-DAM block hook. When non-empty, the filter, on every onData pass,
+	// checks the connection's dynamic metadata under
+	// “envoy.filters.network.mongo_proxy“ for a boolean field with this
+	// name. If the field is present and true, the filter closes the
+	// connection. MongoDB drivers surface this as “MongoNetworkError“ /
+	// “connection closed“. Intended to be set by a downstream policy
+	// filter (CEL/WASM) after evaluating the “query.*“ metadata the filter
+	// emits.
+	BlockDecisionMetadataKey string `protobuf:"bytes,6,opt,name=block_decision_metadata_key,json=blockDecisionMetadataKey,proto3" json:"block_decision_metadata_key,omitempty"`
+	// Per-spec §5.3 risk thresholds for the built-in DAM detector pack.
+	// Defaults: alert=50, block=80. A value of 0 leaves the corresponding
+	// “dam_risk_score_above_alert“ / “dam_risk_score_above_block“ counter
+	// unincremented.
+	RiskAlertThreshold uint32                    `protobuf:"varint,7,opt,name=risk_alert_threshold,json=riskAlertThreshold,proto3" json:"risk_alert_threshold,omitempty"`
+	RiskBlockThreshold uint32                    `protobuf:"varint,8,opt,name=risk_block_threshold,json=riskBlockThreshold,proto3" json:"risk_block_threshold,omitempty"`
+	DamPiiPatterns     []*MongoProxy_PiiPattern  `protobuf:"bytes,9,rep,name=dam_pii_patterns,json=damPiiPatterns,proto3" json:"dam_pii_patterns,omitempty"`
+	DamMaskingRules    []*MongoProxy_MaskingRule `protobuf:"bytes,10,rep,name=dam_masking_rules,json=damMaskingRules,proto3" json:"dam_masking_rules,omitempty"`
+	// Per-field per-pattern DLP match cap. The Mongo DLP walks every
+	// String / Symbol field in every BSON document via
+	// “RE2::FindAndConsume“ so “request.response.pii_count“ counts
+	// ACTUAL match occurrences (a long “description“ containing 50
+	// emails contributes 50, not 1). Each pattern stops after this
+	// many hits within a single string field to keep regex CPU finite
+	// on pathological fields.
+	//
+	// 0 = use the default cap of 64. A value of 1 reproduces the v1
+	// one-hit-per-field semantics from #677. Field number is 11
+	// (skipping 10) so this branch stacks cleanly even after #681
+	// (“dam_masking_rules“ = 10) lands.
+	DamDlpMaxHitsPerPattern uint32 `protobuf:"varint,11,opt,name=dam_dlp_max_hits_per_pattern,json=damDlpMaxHitsPerPattern,proto3" json:"dam_dlp_max_hits_per_pattern,omitempty"`
+	// Whether this listener does the work the DAM filters downstream of it need:
+	// building the per-operation envelope (collection, operation, filter keys,
+	// detector results, identity), the masking pass, the response DLP scan, and
+	// the dynamic metadata that “kubedb_dam_policy“ and “kubedb_dam_audit“
+	// read.
+	//
+	// Defaults to false, and false skips all of it -- including masking and DLP,
+	// even when “dam_masking_rules“ or “dam_pii_patterns“ are populated. The
+	// control plane sets it to true for a database that an access, masking or
+	// audit policy targets, and leaves it unset for one that nothing targets, so
+	// a database nobody manages pays nothing for the DAM code. The upstream
+	// statistics, fault injection, access log and “emit_dynamic_metadata“ are
+	// not affected by this field.
+	DamEnabled    bool `protobuf:"varint,12,opt,name=dam_enabled,json=damEnabled,proto3" json:"dam_enabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -115,11 +205,223 @@ func (x *MongoProxy) GetCommands() []string {
 	return nil
 }
 
+func (x *MongoProxy) GetBlockDecisionMetadataKey() string {
+	if x != nil {
+		return x.BlockDecisionMetadataKey
+	}
+	return ""
+}
+
+func (x *MongoProxy) GetRiskAlertThreshold() uint32 {
+	if x != nil {
+		return x.RiskAlertThreshold
+	}
+	return 0
+}
+
+func (x *MongoProxy) GetRiskBlockThreshold() uint32 {
+	if x != nil {
+		return x.RiskBlockThreshold
+	}
+	return 0
+}
+
+func (x *MongoProxy) GetDamPiiPatterns() []*MongoProxy_PiiPattern {
+	if x != nil {
+		return x.DamPiiPatterns
+	}
+	return nil
+}
+
+func (x *MongoProxy) GetDamMaskingRules() []*MongoProxy_MaskingRule {
+	if x != nil {
+		return x.DamMaskingRules
+	}
+	return nil
+}
+
+func (x *MongoProxy) GetDamDlpMaxHitsPerPattern() uint32 {
+	if x != nil {
+		return x.DamDlpMaxHitsPerPattern
+	}
+	return 0
+}
+
+func (x *MongoProxy) GetDamEnabled() bool {
+	if x != nil {
+		return x.DamEnabled
+	}
+	return false
+}
+
+// KubeDB-DAM PII patterns (spec §5.8 DLP). Each pattern is an RE2 regex
+// matched as a partial match against every String-typed field of every
+// BSON document in OP_REPLY / OP_MSG response bodies. Walks
+// sub-documents and arrays recursively. Non-string fields (Int32/64,
+// Double, Date, Binary, ObjectId, Bool, …) are intentionally skipped —
+// PII patterns target text content.
+type MongoProxy_PiiPattern struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Regex         string                 `protobuf:"bytes,2,opt,name=regex,proto3" json:"regex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MongoProxy_PiiPattern) Reset() {
+	*x = MongoProxy_PiiPattern{}
+	mi := &file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MongoProxy_PiiPattern) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MongoProxy_PiiPattern) ProtoMessage() {}
+
+func (x *MongoProxy_PiiPattern) ProtoReflect() protoreflect.Message {
+	mi := &file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MongoProxy_PiiPattern.ProtoReflect.Descriptor instead.
+func (*MongoProxy_PiiPattern) Descriptor() ([]byte, []int) {
+	return file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *MongoProxy_PiiPattern) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MongoProxy_PiiPattern) GetRegex() string {
+	if x != nil {
+		return x.Regex
+	}
+	return ""
+}
+
+// KubeDB-DAM column-level masking rules (spec §5.5). When a backend
+// response carries BSON documents (OP_REPLY / OP_MSG / OP_COMMAND_REPLY),
+// the filter walks every document recursively and rewrites String /
+// Symbol field values whose name matches a configured rule, at any
+// depth (cursor batches have user data at “cursor.firstBatch[i].<field>“
+// — depth 2).
+//
+// v1 supports same-length character replacement only (FULL / PARTIAL).
+// BSON String fields carry their own length prefix; same-length
+// mutation doesn't require recomputing it. Format-preserving / hash /
+// tokenize / nullify masks are queued for a follow-up.
+//
+// Field-name matching is **case-insensitive**, like the Postgres /
+// MySQL counterparts. Schema-qualified matching
+// (“"orders.card_number"“) is not yet supported — a rule that lists
+// “card_number“ masks every String-typed “card_number“ at any
+// depth, in any collection.
+//
+// “exempt_roles“ is checked against “request.identity.roles“ from
+// the connection's dynamic metadata under
+// “envoy.filters.network.kubedb_dam_session“.
+type MongoProxy_MaskingRule struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Id            string                      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Columns       []string                    `protobuf:"bytes,2,rep,name=columns,proto3" json:"columns,omitempty"`
+	Type          MongoProxy_MaskingRule_Type `protobuf:"varint,3,opt,name=type,proto3,enum=envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy_MaskingRule_Type" json:"type,omitempty"`
+	ShowLast      uint32                      `protobuf:"varint,4,opt,name=show_last,json=showLast,proto3" json:"show_last,omitempty"`
+	MaskChar      string                      `protobuf:"bytes,5,opt,name=mask_char,json=maskChar,proto3" json:"mask_char,omitempty"`
+	ExemptRoles   []string                    `protobuf:"bytes,6,rep,name=exempt_roles,json=exemptRoles,proto3" json:"exempt_roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MongoProxy_MaskingRule) Reset() {
+	*x = MongoProxy_MaskingRule{}
+	mi := &file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MongoProxy_MaskingRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MongoProxy_MaskingRule) ProtoMessage() {}
+
+func (x *MongoProxy_MaskingRule) ProtoReflect() protoreflect.Message {
+	mi := &file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MongoProxy_MaskingRule.ProtoReflect.Descriptor instead.
+func (*MongoProxy_MaskingRule) Descriptor() ([]byte, []int) {
+	return file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDescGZIP(), []int{0, 1}
+}
+
+func (x *MongoProxy_MaskingRule) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MongoProxy_MaskingRule) GetColumns() []string {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *MongoProxy_MaskingRule) GetType() MongoProxy_MaskingRule_Type {
+	if x != nil {
+		return x.Type
+	}
+	return MongoProxy_MaskingRule_FULL
+}
+
+func (x *MongoProxy_MaskingRule) GetShowLast() uint32 {
+	if x != nil {
+		return x.ShowLast
+	}
+	return 0
+}
+
+func (x *MongoProxy_MaskingRule) GetMaskChar() string {
+	if x != nil {
+		return x.MaskChar
+	}
+	return ""
+}
+
+func (x *MongoProxy_MaskingRule) GetExemptRoles() []string {
+	if x != nil {
+		return x.ExemptRoles
+	}
+	return nil
+}
+
 var File_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto protoreflect.FileDescriptor
 
 const file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDesc = "" +
 	"\n" +
-	"Aenvoy/extensions/filters/network/mongo_proxy/v3/mongo_proxy.proto\x12/envoy.extensions.filters.network.mongo_proxy.v3\x1a4envoy/extensions/filters/common/fault/v3/fault.proto\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"\xaf\x02\n" +
+	"Aenvoy/extensions/filters/network/mongo_proxy/v3/mongo_proxy.proto\x12/envoy.extensions.filters.network.mongo_proxy.v3\x1a4envoy/extensions/filters/common/fault/v3/fault.proto\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"\xa2\t\n" +
 	"\n" +
 	"MongoProxy\x12(\n" +
 	"\vstat_prefix\x18\x01 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\n" +
@@ -128,7 +430,30 @@ const file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_raw
 	"access_log\x18\x02 \x01(\tR\taccessLog\x12J\n" +
 	"\x05delay\x18\x03 \x01(\v24.envoy.extensions.filters.common.fault.v3.FaultDelayR\x05delay\x122\n" +
 	"\x15emit_dynamic_metadata\x18\x04 \x01(\bR\x13emitDynamicMetadata\x12\x1a\n" +
-	"\bcommands\x18\x05 \x03(\tR\bcommands:<\x9aň\x1e7\n" +
+	"\bcommands\x18\x05 \x03(\tR\bcommands\x12=\n" +
+	"\x1bblock_decision_metadata_key\x18\x06 \x01(\tR\x18blockDecisionMetadataKey\x129\n" +
+	"\x14risk_alert_threshold\x18\a \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskAlertThreshold\x129\n" +
+	"\x14risk_block_threshold\x18\b \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskBlockThreshold\x12p\n" +
+	"\x10dam_pii_patterns\x18\t \x03(\v2F.envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.PiiPatternR\x0edamPiiPatterns\x12s\n" +
+	"\x11dam_masking_rules\x18\n" +
+	" \x03(\v2G.envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRuleR\x0fdamMaskingRules\x12H\n" +
+	"\x1cdam_dlp_max_hits_per_pattern\x18\v \x01(\rB\t\xfaB\x06*\x04\x18\xff\xff\x03R\x17damDlpMaxHitsPerPattern\x12\x1f\n" +
+	"\vdam_enabled\x18\f \x01(\bR\n" +
+	"damEnabled\x1a?\n" +
+	"\n" +
+	"PiiPattern\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\x05regex\x18\x02 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x05regex\x1a\xa8\x02\n" +
+	"\vMaskingRule\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x02id\x12\"\n" +
+	"\acolumns\x18\x02 \x03(\tB\b\xfaB\x05\x92\x01\x02\b\x01R\acolumns\x12`\n" +
+	"\x04type\x18\x03 \x01(\x0e2L.envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule.TypeR\x04type\x12\x1b\n" +
+	"\tshow_last\x18\x04 \x01(\rR\bshowLast\x12\x1b\n" +
+	"\tmask_char\x18\x05 \x01(\tR\bmaskChar\x12!\n" +
+	"\fexempt_roles\x18\x06 \x03(\tR\vexemptRoles\"\x1d\n" +
+	"\x04Type\x12\b\n" +
+	"\x04FULL\x10\x00\x12\v\n" +
+	"\aPARTIAL\x10\x01:<\x9aň\x1e7\n" +
 	"5envoy.config.filter.network.mongo_proxy.v2.MongoProxyB\xc0\x01\xba\x80\xc8\xd1\x06\x02\x10\x02\n" +
 	"=io.envoyproxy.envoy.extensions.filters.network.mongo_proxy.v3B\x0fMongoProxyProtoP\x01Zdgithub.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/mongo_proxy/v3;mongo_proxyv3b\x06proto3"
 
@@ -144,18 +469,25 @@ func file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawD
 	return file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDescData
 }
 
-var file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_goTypes = []any{
-	(*MongoProxy)(nil),    // 0: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy
-	(*v3.FaultDelay)(nil), // 1: envoy.extensions.filters.common.fault.v3.FaultDelay
+	(MongoProxy_MaskingRule_Type)(0), // 0: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule.Type
+	(*MongoProxy)(nil),               // 1: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy
+	(*MongoProxy_PiiPattern)(nil),    // 2: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.PiiPattern
+	(*MongoProxy_MaskingRule)(nil),   // 3: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule
+	(*v3.FaultDelay)(nil),            // 4: envoy.extensions.filters.common.fault.v3.FaultDelay
 }
 var file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_depIdxs = []int32{
-	1, // 0: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.delay:type_name -> envoy.extensions.filters.common.fault.v3.FaultDelay
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.delay:type_name -> envoy.extensions.filters.common.fault.v3.FaultDelay
+	2, // 1: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.dam_pii_patterns:type_name -> envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.PiiPattern
+	3, // 2: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.dam_masking_rules:type_name -> envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule
+	0, // 3: envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule.type:type_name -> envoy.extensions.filters.network.mongo_proxy.v3.MongoProxy.MaskingRule.Type
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_init() }
@@ -168,13 +500,14 @@ func file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_init
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDesc), len(file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_goTypes,
 		DependencyIndexes: file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_depIdxs,
+		EnumInfos:         file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_enumTypes,
 		MessageInfos:      file_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto_msgTypes,
 	}.Build()
 	File_envoy_extensions_filters_network_mongo_proxy_v3_mongo_proxy_proto = out.File

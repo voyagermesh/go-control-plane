@@ -102,6 +102,111 @@ func (m *MongoProxy) validate(all bool) error {
 
 	// no validation rules for EmitDynamicMetadata
 
+	// no validation rules for BlockDecisionMetadataKey
+
+	if m.GetRiskAlertThreshold() > 100 {
+		err := MongoProxyValidationError{
+			field:  "RiskAlertThreshold",
+			reason: "value must be less than or equal to 100",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if m.GetRiskBlockThreshold() > 100 {
+		err := MongoProxyValidationError{
+			field:  "RiskBlockThreshold",
+			reason: "value must be less than or equal to 100",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	for idx, item := range m.GetDamPiiPatterns() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MongoProxyValidationError{
+						field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MongoProxyValidationError{
+						field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return MongoProxyValidationError{
+					field:  fmt.Sprintf("DamPiiPatterns[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	for idx, item := range m.GetDamMaskingRules() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, MongoProxyValidationError{
+						field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, MongoProxyValidationError{
+						field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return MongoProxyValidationError{
+					field:  fmt.Sprintf("DamMaskingRules[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	if m.GetDamDlpMaxHitsPerPattern() > 65535 {
+		err := MongoProxyValidationError{
+			field:  "DamDlpMaxHitsPerPattern",
+			reason: "value must be less than or equal to 65535",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for DamEnabled
+
 	if len(errors) > 0 {
 		return MongoProxyMultiError(errors)
 	}
@@ -178,3 +283,248 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = MongoProxyValidationError{}
+
+// Validate checks the field values on MongoProxy_PiiPattern with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *MongoProxy_PiiPattern) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MongoProxy_PiiPattern with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// MongoProxy_PiiPatternMultiError, or nil if none found.
+func (m *MongoProxy_PiiPattern) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MongoProxy_PiiPattern) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Name
+
+	if utf8.RuneCountInString(m.GetRegex()) < 1 {
+		err := MongoProxy_PiiPatternValidationError{
+			field:  "Regex",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return MongoProxy_PiiPatternMultiError(errors)
+	}
+
+	return nil
+}
+
+// MongoProxy_PiiPatternMultiError is an error wrapping multiple validation
+// errors returned by MongoProxy_PiiPattern.ValidateAll() if the designated
+// constraints aren't met.
+type MongoProxy_PiiPatternMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MongoProxy_PiiPatternMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MongoProxy_PiiPatternMultiError) AllErrors() []error { return m }
+
+// MongoProxy_PiiPatternValidationError is the validation error returned by
+// MongoProxy_PiiPattern.Validate if the designated constraints aren't met.
+type MongoProxy_PiiPatternValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e MongoProxy_PiiPatternValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e MongoProxy_PiiPatternValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e MongoProxy_PiiPatternValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e MongoProxy_PiiPatternValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e MongoProxy_PiiPatternValidationError) ErrorName() string {
+	return "MongoProxy_PiiPatternValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e MongoProxy_PiiPatternValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sMongoProxy_PiiPattern.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = MongoProxy_PiiPatternValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = MongoProxy_PiiPatternValidationError{}
+
+// Validate checks the field values on MongoProxy_MaskingRule with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *MongoProxy_MaskingRule) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MongoProxy_MaskingRule with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// MongoProxy_MaskingRuleMultiError, or nil if none found.
+func (m *MongoProxy_MaskingRule) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MongoProxy_MaskingRule) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := MongoProxy_MaskingRuleValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(m.GetColumns()) < 1 {
+		err := MongoProxy_MaskingRuleValidationError{
+			field:  "Columns",
+			reason: "value must contain at least 1 item(s)",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for Type
+
+	// no validation rules for ShowLast
+
+	// no validation rules for MaskChar
+
+	if len(errors) > 0 {
+		return MongoProxy_MaskingRuleMultiError(errors)
+	}
+
+	return nil
+}
+
+// MongoProxy_MaskingRuleMultiError is an error wrapping multiple validation
+// errors returned by MongoProxy_MaskingRule.ValidateAll() if the designated
+// constraints aren't met.
+type MongoProxy_MaskingRuleMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MongoProxy_MaskingRuleMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MongoProxy_MaskingRuleMultiError) AllErrors() []error { return m }
+
+// MongoProxy_MaskingRuleValidationError is the validation error returned by
+// MongoProxy_MaskingRule.Validate if the designated constraints aren't met.
+type MongoProxy_MaskingRuleValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e MongoProxy_MaskingRuleValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e MongoProxy_MaskingRuleValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e MongoProxy_MaskingRuleValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e MongoProxy_MaskingRuleValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e MongoProxy_MaskingRuleValidationError) ErrorName() string {
+	return "MongoProxy_MaskingRuleValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e MongoProxy_MaskingRuleValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sMongoProxy_MaskingRule.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = MongoProxy_MaskingRuleValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = MongoProxy_MaskingRuleValidationError{}

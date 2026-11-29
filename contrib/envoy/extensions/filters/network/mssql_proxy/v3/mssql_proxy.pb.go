@@ -23,10 +23,134 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type MSSQLProxy_MaskingRule_Type int32
+
+const (
+	MSSQLProxy_MaskingRule_FULL    MSSQLProxy_MaskingRule_Type = 0
+	MSSQLProxy_MaskingRule_PARTIAL MSSQLProxy_MaskingRule_Type = 1
+)
+
+// Enum value maps for MSSQLProxy_MaskingRule_Type.
+var (
+	MSSQLProxy_MaskingRule_Type_name = map[int32]string{
+		0: "FULL",
+		1: "PARTIAL",
+	}
+	MSSQLProxy_MaskingRule_Type_value = map[string]int32{
+		"FULL":    0,
+		"PARTIAL": 1,
+	}
+)
+
+func (x MSSQLProxy_MaskingRule_Type) Enum() *MSSQLProxy_MaskingRule_Type {
+	p := new(MSSQLProxy_MaskingRule_Type)
+	*p = x
+	return p
+}
+
+func (x MSSQLProxy_MaskingRule_Type) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MSSQLProxy_MaskingRule_Type) Descriptor() protoreflect.EnumDescriptor {
+	return file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_enumTypes[0].Descriptor()
+}
+
+func (MSSQLProxy_MaskingRule_Type) Type() protoreflect.EnumType {
+	return &file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_enumTypes[0]
+}
+
+func (x MSSQLProxy_MaskingRule_Type) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MSSQLProxy_MaskingRule_Type.Descriptor instead.
+func (MSSQLProxy_MaskingRule_Type) EnumDescriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDescGZIP(), []int{0, 1, 0}
+}
+
+// [#protodoc-title: Microsoft SQL Server proxy — TDS STARTTLS + KubeDB-DAM]
+//
+// A single filter for MSSQL, matching the shape of “mysql_proxy“ /
+// “postgres_proxy“ / “oracle_proxy“: it handles the TDS STARTTLS
+// transition *and* parses the client→server TDS byte stream for DAM.
+//
+// It classifies SQL Batch / RPC requests per spec §6.5, runs the built-in
+// MSSQL detector pack, and stamps a PolicyRequest envelope onto dynamic
+// metadata under “envoy.filters.network.mssql_proxy“. A downstream policy
+// filter (CEL/WASM) reads that metadata and, to block, sets
+// “<block_decision_metadata_key> = true“ on the same dynamic metadata
+// namespace; the filter closes the connection on its next onData pass.
+//
+// DAM inspection needs plaintext TDS. Set “terminate_ssl“ so this filter
+// terminates the client handshake; otherwise a client that negotiates TDS
+// encryption passes an opaque stream through and only the PRELOGIN exchange
+// is visible.
+//
+// [#extension: envoy.filters.network.mssql_proxy]
 type MSSQLProxy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// string helloField = 1;
-	TerminateSsl  *bool `protobuf:"varint,1,opt,name=terminate_ssl,json=terminateSsl,proto3,oneof" json:"terminate_ssl,omitempty"`
+	// Terminate the client TDS SSL/TLS handshake at the proxy and originate a
+	// fresh one upstream, so the filter chain sees plaintext TDS. Requires a
+	// “starttls“ transport socket on the listener.
+	//
+	// Field number 1 is load-bearing: the KubeDB gateway's xDS translator
+	// ships a compiled proto that writes this field. Do not renumber it.
+	TerminateSsl *bool `protobuf:"varint,1,opt,name=terminate_ssl,json=terminateSsl,proto3,oneof" json:"terminate_ssl,omitempty"`
+	// Human-readable prefix used for emitted stats
+	// (“mssql_dam.<stat_prefix>.*“). Defaults to “mssql“ when unset —
+	// deliberately not required, because the gateway constructs this message
+	// with “terminate_ssl“ alone and a required field would fail validation
+	// on every gateway-generated listener.
+	StatPrefix string `protobuf:"bytes,2,opt,name=stat_prefix,json=statPrefix,proto3" json:"stat_prefix,omitempty"`
+	// KubeDB-DAM block hook. When non-empty, the filter, on every onData pass,
+	// checks the connection's dynamic metadata under
+	// “envoy.filters.network.mssql_proxy“ for a boolean field with this
+	// name. If the field is present and true, the filter closes the connection.
+	BlockDecisionMetadataKey string `protobuf:"bytes,3,opt,name=block_decision_metadata_key,json=blockDecisionMetadataKey,proto3" json:"block_decision_metadata_key,omitempty"`
+	// Per-spec §5.3 risk thresholds for the built-in DAM detector pack.
+	// Defaults: alert=50, block=80. A value of 0 leaves the corresponding
+	// “dam_risk_score_above_alert“ / “dam_risk_score_above_block“ counter
+	// unincremented.
+	RiskAlertThreshold uint32 `protobuf:"varint,4,opt,name=risk_alert_threshold,json=riskAlertThreshold,proto3" json:"risk_alert_threshold,omitempty"`
+	RiskBlockThreshold uint32 `protobuf:"varint,5,opt,name=risk_block_threshold,json=riskBlockThreshold,proto3" json:"risk_block_threshold,omitempty"`
+	// When true, the normalized form of the SQL (literals replaced by '?')
+	// is emitted as “request.query.raw“ in addition to / instead of the
+	// raw text. Use this to keep literals (potentially including PII) out
+	// of audit logs while still preserving the query shape for policy.
+	// Defaults to false.
+	DamRedactRawQuery bool                      `protobuf:"varint,6,opt,name=dam_redact_raw_query,json=damRedactRawQuery,proto3" json:"dam_redact_raw_query,omitempty"`
+	DamPiiPatterns    []*MSSQLProxy_PiiPattern  `protobuf:"bytes,7,rep,name=dam_pii_patterns,json=damPiiPatterns,proto3" json:"dam_pii_patterns,omitempty"`
+	DamMaskingRules   []*MSSQLProxy_MaskingRule `protobuf:"bytes,8,rep,name=dam_masking_rules,json=damMaskingRules,proto3" json:"dam_masking_rules,omitempty"`
+	// Per-occurrence cap for the DLP scanner. The scanner walks every
+	// chunk via “RE2::FindAndConsume“ so “request.response.pii_count“
+	// counts ACTUAL match occurrences (not the per-chunk one-hit form
+	// used in the v1 DLP shipped in #687). To bound regex CPU on a
+	// pathological response (a chunk that contains thousands of
+	// SSN-shaped substrings), each pattern stops after this many hits
+	// within a single chunk.
+	//
+	// 0 = use the default cap of 64. A value of 1 reproduces the v1
+	// one-hit-per-chunk semantics. The cap is per-pattern-per-chunk,
+	// so e.g. “dam_dlp_max_hits_per_pattern = 32“ with four patterns
+	// can produce up to 128 hits per chunk in the worst case.
+	// Field 7 is reserved for “dam_masking_rules“ in #688
+	// (feat/dam-mssql-masking) — this DLP knob skips to 8 so the two
+	// branches stack cleanly without a proto field-number conflict.
+	DamDlpMaxHitsPerPattern uint32 `protobuf:"varint,9,opt,name=dam_dlp_max_hits_per_pattern,json=damDlpMaxHitsPerPattern,proto3" json:"dam_dlp_max_hits_per_pattern,omitempty"`
+	// Whether this listener does the work the DAM filters downstream of it need:
+	// parsing the TDS stream into statements, building the per-statement envelope
+	// (normalized text, hash, tables, detector results), the masking pass, the
+	// response DLP scan, and the dynamic metadata that “kubedb_dam_policy“ and
+	// “kubedb_dam_audit“ read.
+	//
+	// Defaults to false, and false skips all of it -- including masking and DLP,
+	// even when “dam_masking_rules“ or “dam_pii_patterns“ are populated. The
+	// control plane sets it to true for a database that an access, masking or
+	// audit policy targets, and leaves it unset for one that nothing targets, so
+	// a database nobody manages pays nothing for the DAM code. The TDS STARTTLS
+	// handling (“terminate_ssl“) is not affected by this field.
+	DamEnabled    bool `protobuf:"varint,10,opt,name=dam_enabled,json=damEnabled,proto3" json:"dam_enabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -68,14 +192,297 @@ func (x *MSSQLProxy) GetTerminateSsl() bool {
 	return false
 }
 
+func (x *MSSQLProxy) GetStatPrefix() string {
+	if x != nil {
+		return x.StatPrefix
+	}
+	return ""
+}
+
+func (x *MSSQLProxy) GetBlockDecisionMetadataKey() string {
+	if x != nil {
+		return x.BlockDecisionMetadataKey
+	}
+	return ""
+}
+
+func (x *MSSQLProxy) GetRiskAlertThreshold() uint32 {
+	if x != nil {
+		return x.RiskAlertThreshold
+	}
+	return 0
+}
+
+func (x *MSSQLProxy) GetRiskBlockThreshold() uint32 {
+	if x != nil {
+		return x.RiskBlockThreshold
+	}
+	return 0
+}
+
+func (x *MSSQLProxy) GetDamRedactRawQuery() bool {
+	if x != nil {
+		return x.DamRedactRawQuery
+	}
+	return false
+}
+
+func (x *MSSQLProxy) GetDamPiiPatterns() []*MSSQLProxy_PiiPattern {
+	if x != nil {
+		return x.DamPiiPatterns
+	}
+	return nil
+}
+
+func (x *MSSQLProxy) GetDamMaskingRules() []*MSSQLProxy_MaskingRule {
+	if x != nil {
+		return x.DamMaskingRules
+	}
+	return nil
+}
+
+func (x *MSSQLProxy) GetDamDlpMaxHitsPerPattern() uint32 {
+	if x != nil {
+		return x.DamDlpMaxHitsPerPattern
+	}
+	return 0
+}
+
+func (x *MSSQLProxy) GetDamEnabled() bool {
+	if x != nil {
+		return x.DamEnabled
+	}
+	return false
+}
+
+// KubeDB-DAM PII patterns (spec §5.8 response-leg DLP). Each pattern is
+// an RE2 regex applied as a partial match over backend → client bytes
+// between requests. Matches accumulate per query into
+// “request.response.{bytes, pii_count, pii_kinds}“ on the
+// PolicyRequest envelope.
+//
+// Trade-off: unlike Postgres where the codec hands per-message DataRow
+// bodies, this filter scans the raw backend byte stream without
+// descending into TDS COLMETADATA / ROW / NBCROW token framing — a
+// proper Text-Resultset token parser is a follow-up. Volume-based DLP
+// rules ("alert if response carries > N PII values") work correctly;
+// per-row attribution does not. Patterns may also fire on column
+// metadata bytes or packet headers, which over-counts on the side of
+// alerting (the safe direction).
+//
+// Patterns that fail to compile at config-load time are skipped with a
+// warning rather than rejecting the listener.
+type MSSQLProxy_PiiPattern struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable label, surfaced in “response.pii_kinds“ and (future) in
+	// “mssql_dam.<prefix>.dam_response_pii_<name>“ metric tags.
+	// Defaults to the regex string when empty.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// RE2 regex (https://github.com/google/re2/wiki/Syntax). Pattern
+	// authors own anchoring / case-insensitivity / etc.
+	Regex         string `protobuf:"bytes,2,opt,name=regex,proto3" json:"regex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MSSQLProxy_PiiPattern) Reset() {
+	*x = MSSQLProxy_PiiPattern{}
+	mi := &file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MSSQLProxy_PiiPattern) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MSSQLProxy_PiiPattern) ProtoMessage() {}
+
+func (x *MSSQLProxy_PiiPattern) ProtoReflect() protoreflect.Message {
+	mi := &file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MSSQLProxy_PiiPattern.ProtoReflect.Descriptor instead.
+func (*MSSQLProxy_PiiPattern) Descriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *MSSQLProxy_PiiPattern) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MSSQLProxy_PiiPattern) GetRegex() string {
+	if x != nil {
+		return x.Regex
+	}
+	return ""
+}
+
+// KubeDB-DAM column-level masking rules (spec §5.5). Same shape and
+// semantics as the postgres_proxy / mysql_proxy rules so a single CRD
+// generates rules for all three engines.
+//
+// The filter walks TDS COLMETADATA + ROW tokens on the response leg,
+// computes which columns the rule set targets, and mutates field
+// bytes in place. v1 supports same-length character replacement only
+// (FULL / PARTIAL) so field bytes can be rewritten without recomputing
+// the TDS packet length header — significantly simpler and faster
+// than format-preserving / hash / nullify masks (queued for follow-
+// ups). A row whose schema contains a TDS data type we don't yet
+// walk (TEXTTYPE / NTEXTTYPE / IMAGETYPE / SSVARIANTTYPE / XMLTYPE /
+// UDTTYPE, or any PLP-encoded column) passes through unmasked.
+//
+// Multi-packet behaviour: ROW tokens whose bytes span TDS packet
+// boundaries pass through unmasked in v1. The same applies to ROW
+// tokens spanning successive “onWrite“ calls. Narrow rows
+// (< 4 KB, the default TDS packet size) are unaffected.
+//
+// Column matching is by name only, case-insensitive. Schema-qualified
+// matching (e.g. “dbo.payments.card_number“) is not supported.
+//
+// “exempt_roles“ is checked against “request.identity.roles“ from
+// the connection's dynamic metadata under
+// “envoy.filters.network.kubedb_dam_session“ (the K8s/PAM identity
+// enrichment filter). If the session filter isn't deployed, no role
+// matches and every rule applies — the safe default.
+type MSSQLProxy_MaskingRule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable identifier surfaced in metrics + audit logs.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Column names this rule applies to. Matched case-insensitively.
+	Columns []string                    `protobuf:"bytes,2,rep,name=columns,proto3" json:"columns,omitempty"`
+	Type    MSSQLProxy_MaskingRule_Type `protobuf:"varint,3,opt,name=type,proto3,enum=envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy_MaskingRule_Type" json:"type,omitempty"`
+	// For PARTIAL: number of trailing characters to leave unmasked.
+	// For FULL: ignored.
+	ShowLast uint32 `protobuf:"varint,4,opt,name=show_last,json=showLast,proto3" json:"show_last,omitempty"`
+	// Single-byte mask character. Multi-byte / multi-codepoint values
+	// are rejected (silently falls back to “*“) so the length-
+	// preserving invariant holds.
+	MaskChar string `protobuf:"bytes,5,opt,name=mask_char,json=maskChar,proto3" json:"mask_char,omitempty"`
+	// Roles that, when present on the connection's identity.roles,
+	// suppress this rule for that connection.
+	ExemptRoles   []string `protobuf:"bytes,6,rep,name=exempt_roles,json=exemptRoles,proto3" json:"exempt_roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MSSQLProxy_MaskingRule) Reset() {
+	*x = MSSQLProxy_MaskingRule{}
+	mi := &file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MSSQLProxy_MaskingRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MSSQLProxy_MaskingRule) ProtoMessage() {}
+
+func (x *MSSQLProxy_MaskingRule) ProtoReflect() protoreflect.Message {
+	mi := &file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MSSQLProxy_MaskingRule.ProtoReflect.Descriptor instead.
+func (*MSSQLProxy_MaskingRule) Descriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDescGZIP(), []int{0, 1}
+}
+
+func (x *MSSQLProxy_MaskingRule) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MSSQLProxy_MaskingRule) GetColumns() []string {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *MSSQLProxy_MaskingRule) GetType() MSSQLProxy_MaskingRule_Type {
+	if x != nil {
+		return x.Type
+	}
+	return MSSQLProxy_MaskingRule_FULL
+}
+
+func (x *MSSQLProxy_MaskingRule) GetShowLast() uint32 {
+	if x != nil {
+		return x.ShowLast
+	}
+	return 0
+}
+
+func (x *MSSQLProxy_MaskingRule) GetMaskChar() string {
+	if x != nil {
+		return x.MaskChar
+	}
+	return ""
+}
+
+func (x *MSSQLProxy_MaskingRule) GetExemptRoles() []string {
+	if x != nil {
+		return x.ExemptRoles
+	}
+	return nil
+}
+
 var File_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto protoreflect.FileDescriptor
 
 const file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDesc = "" +
 	"\n" +
-	"Icontrib/envoy/extensions/filters/network/mssql_proxy/v3/mssql_proxy.proto\x12/envoy.extensions.filters.network.mssql_proxy.v3\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"H\n" +
+	"Icontrib/envoy/extensions/filters/network/mssql_proxy/v3/mssql_proxy.proto\x12/envoy.extensions.filters.network.mssql_proxy.v3\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"\xfa\a\n" +
 	"\n" +
 	"MSSQLProxy\x12(\n" +
-	"\rterminate_ssl\x18\x01 \x01(\bH\x00R\fterminateSsl\x88\x01\x01B\x10\n" +
+	"\rterminate_ssl\x18\x01 \x01(\bH\x00R\fterminateSsl\x88\x01\x01\x12\x1f\n" +
+	"\vstat_prefix\x18\x02 \x01(\tR\n" +
+	"statPrefix\x12=\n" +
+	"\x1bblock_decision_metadata_key\x18\x03 \x01(\tR\x18blockDecisionMetadataKey\x129\n" +
+	"\x14risk_alert_threshold\x18\x04 \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskAlertThreshold\x129\n" +
+	"\x14risk_block_threshold\x18\x05 \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskBlockThreshold\x12/\n" +
+	"\x14dam_redact_raw_query\x18\x06 \x01(\bR\x11damRedactRawQuery\x12p\n" +
+	"\x10dam_pii_patterns\x18\a \x03(\v2F.envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.PiiPatternR\x0edamPiiPatterns\x12s\n" +
+	"\x11dam_masking_rules\x18\b \x03(\v2G.envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRuleR\x0fdamMaskingRules\x12H\n" +
+	"\x1cdam_dlp_max_hits_per_pattern\x18\t \x01(\rB\t\xfaB\x06*\x04\x18\xff\xff\x03R\x17damDlpMaxHitsPerPattern\x12\x1f\n" +
+	"\vdam_enabled\x18\n" +
+	" \x01(\bR\n" +
+	"damEnabled\x1a?\n" +
+	"\n" +
+	"PiiPattern\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\x05regex\x18\x02 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x05regex\x1a\x95\x02\n" +
+	"\vMaskingRule\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\acolumns\x18\x02 \x03(\tR\acolumns\x12`\n" +
+	"\x04type\x18\x03 \x01(\x0e2L.envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule.TypeR\x04type\x12\x1b\n" +
+	"\tshow_last\x18\x04 \x01(\rR\bshowLast\x12\x1b\n" +
+	"\tmask_char\x18\x05 \x01(\tR\bmaskChar\x12!\n" +
+	"\fexempt_roles\x18\x06 \x03(\tR\vexemptRoles\"\x1d\n" +
+	"\x04Type\x12\b\n" +
+	"\x04FULL\x10\x00\x12\v\n" +
+	"\aPARTIAL\x10\x01B\x10\n" +
 	"\x0e_terminate_sslB\xc8\x01\xba\x80\xc8\xd1\x06\x02\x10\x02\n" +
 	"=io.envoyproxy.envoy.extensions.filters.network.mssql_proxy.v3B\x0fMSSQLProxyProtoP\x01Zlgithub.com/envoyproxy/go-control-plane/contrib/envoy/extensions/filters/network/mssql_proxy/v3;mssql_proxyv3b\x06proto3"
 
@@ -91,16 +498,23 @@ func file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_pr
 	return file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDescData
 }
 
-var file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_goTypes = []any{
-	(*MSSQLProxy)(nil), // 0: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy
+	(MSSQLProxy_MaskingRule_Type)(0), // 0: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule.Type
+	(*MSSQLProxy)(nil),               // 1: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy
+	(*MSSQLProxy_PiiPattern)(nil),    // 2: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.PiiPattern
+	(*MSSQLProxy_MaskingRule)(nil),   // 3: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule
 }
 var file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.dam_pii_patterns:type_name -> envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.PiiPattern
+	3, // 1: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.dam_masking_rules:type_name -> envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule
+	0, // 2: envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule.type:type_name -> envoy.extensions.filters.network.mssql_proxy.v3.MSSQLProxy.MaskingRule.Type
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_init() }
@@ -114,13 +528,14 @@ func file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_pr
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDesc), len(file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_goTypes,
 		DependencyIndexes: file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_depIdxs,
+		EnumInfos:         file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_enumTypes,
 		MessageInfos:      file_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto_msgTypes,
 	}.Build()
 	File_contrib_envoy_extensions_filters_network_mssql_proxy_v3_mssql_proxy_proto = out.File

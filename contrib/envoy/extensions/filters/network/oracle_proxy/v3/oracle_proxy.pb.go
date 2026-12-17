@@ -27,8 +27,52 @@ type OracleProxy struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	TerminateDownstreamTls *bool                  `protobuf:"varint,1,opt,name=terminate_downstream_tls,json=terminateDownstreamTls,proto3,oneof" json:"terminate_downstream_tls,omitempty"`
 	UpstreamTls            *bool                  `protobuf:"varint,2,opt,name=upstream_tls,json=upstreamTls,proto3,oneof" json:"upstream_tls,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// KubeDB-DAM block hook. When set, the filter, on every read pass, checks
+	// the connection's dynamic metadata under
+	// “envoy.filters.network.oracle_proxy“ for a boolean field with this name.
+	// If the field is present and true, the filter closes the connection (the
+	// safest TNS-level enforcement: Oracle clients handle abrupt close as
+	// ORA-03113 / end-of-file on communication channel).
+	//
+	// Intended to be set by a downstream policy filter (e.g. a CEL/WASM
+	// implementation of the DAM policy engine) after evaluating the
+	// “request.query.*“ metadata the filter emits.
+	//
+	// Leave empty to disable the block hook entirely. Defaults to empty.
+	BlockDecisionMetadataKey string `protobuf:"bytes,3,opt,name=block_decision_metadata_key,json=blockDecisionMetadataKey,proto3" json:"block_decision_metadata_key,omitempty"`
+	// Per-spec §5.3 risk thresholds for the built-in detector pack. The filter
+	// emits “oracle.risk_score_above_alert“ / “oracle.risk_score_above_block“
+	// counters based on these. Defaults: alert=50, block=80. A value of 0 leaves
+	// the corresponding counter unincremented.
+	RiskAlertThreshold uint32                    `protobuf:"varint,4,opt,name=risk_alert_threshold,json=riskAlertThreshold,proto3" json:"risk_alert_threshold,omitempty"`
+	RiskBlockThreshold uint32                    `protobuf:"varint,5,opt,name=risk_block_threshold,json=riskBlockThreshold,proto3" json:"risk_block_threshold,omitempty"`
+	DamPiiPatterns     []*OracleProxy_PiiPattern `protobuf:"bytes,6,rep,name=dam_pii_patterns,json=damPiiPatterns,proto3" json:"dam_pii_patterns,omitempty"`
+	// Per-chunk per-pattern DLP match cap. The Oracle scanner walks
+	// every backend chunk via “RE2::FindAndConsume“ so
+	// “request.response.pii_count“ counts ACTUAL match occurrences
+	// (not the per-chunk one-hit form used in the v1 DLP shipped in
+	// #689). Each pattern stops after this many hits within a single
+	// chunk to keep regex CPU finite on pathological responses.
+	//
+	// 0 = use the default cap of 64. A value of 1 reproduces the v1
+	// one-hit-per-chunk semantics.
+	DamDlpMaxHitsPerPattern uint32 `protobuf:"varint,7,opt,name=dam_dlp_max_hits_per_pattern,json=damDlpMaxHitsPerPattern,proto3" json:"dam_dlp_max_hits_per_pattern,omitempty"`
+	// Whether this listener does the work the DAM filters downstream of it need:
+	// extracting each statement from the TNS stream, building the per-statement
+	// envelope (normalized text, hash, tables, detector results), the response
+	// DLP scan, and the dynamic metadata that “kubedb_dam_policy“ and
+	// “kubedb_dam_audit“ read.
+	//
+	// Defaults to false, and false skips all of it -- including DLP, even when
+	// “dam_pii_patterns“ is populated. The control plane sets it to true for a
+	// database that an access or audit policy targets, and leaves it unset for
+	// one that nothing targets, so a database nobody manages pays nothing for the
+	// DAM code. The TLS bootstrap (“terminate_downstream_tls“, “upstream_tls“,
+	// including the Resend re-arm) and the session counters are not affected by
+	// this field.
+	DamEnabled    bool `protobuf:"varint,8,opt,name=dam_enabled,json=damEnabled,proto3" json:"dam_enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OracleProxy) Reset() {
@@ -75,14 +119,139 @@ func (x *OracleProxy) GetUpstreamTls() bool {
 	return false
 }
 
+func (x *OracleProxy) GetBlockDecisionMetadataKey() string {
+	if x != nil {
+		return x.BlockDecisionMetadataKey
+	}
+	return ""
+}
+
+func (x *OracleProxy) GetRiskAlertThreshold() uint32 {
+	if x != nil {
+		return x.RiskAlertThreshold
+	}
+	return 0
+}
+
+func (x *OracleProxy) GetRiskBlockThreshold() uint32 {
+	if x != nil {
+		return x.RiskBlockThreshold
+	}
+	return 0
+}
+
+func (x *OracleProxy) GetDamPiiPatterns() []*OracleProxy_PiiPattern {
+	if x != nil {
+		return x.DamPiiPatterns
+	}
+	return nil
+}
+
+func (x *OracleProxy) GetDamDlpMaxHitsPerPattern() uint32 {
+	if x != nil {
+		return x.DamDlpMaxHitsPerPattern
+	}
+	return 0
+}
+
+func (x *OracleProxy) GetDamEnabled() bool {
+	if x != nil {
+		return x.DamEnabled
+	}
+	return false
+}
+
+// KubeDB-DAM PII patterns (spec §5.8 response-leg DLP). Each pattern is
+// an RE2 regex applied as a partial match over backend → client bytes
+// between statements. Matches accumulate per query into
+// “request.response.{bytes, pii_count, pii_kinds}“ on the
+// PolicyRequest envelope so a CEL policy can act on volume-based
+// alerts (spec §5.8 "alert if response carries > N PII values").
+//
+// Trade-off: this filter does not parse TNS Data (Type 6) packet
+// payloads down to the column / row level. PII scanning runs over
+// the raw backend byte stream and may fire on TNS message headers,
+// column-metadata bytes, or column names rather than only on row
+// values. Volume-based rules still work — overcounts err toward
+// alerting, the safe direction. A proper Data-packet column walker
+// is a follow-up. Patterns that fail to compile at config-load time
+// are logged + skipped, never fatal.
+type OracleProxy_PiiPattern struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable label, surfaced in “response.pii_kinds“ and (future) in
+	// “oracle.dam_response_pii_<name>“ metric tags. Defaults to the
+	// regex string when empty.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// RE2 regex (https://github.com/google/re2/wiki/Syntax). Pattern
+	// authors own anchoring / case-insensitivity / etc.
+	Regex         string `protobuf:"bytes,2,opt,name=regex,proto3" json:"regex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OracleProxy_PiiPattern) Reset() {
+	*x = OracleProxy_PiiPattern{}
+	mi := &file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OracleProxy_PiiPattern) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OracleProxy_PiiPattern) ProtoMessage() {}
+
+func (x *OracleProxy_PiiPattern) ProtoReflect() protoreflect.Message {
+	mi := &file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OracleProxy_PiiPattern.ProtoReflect.Descriptor instead.
+func (*OracleProxy_PiiPattern) Descriptor() ([]byte, []int) {
+	return file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *OracleProxy_PiiPattern) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OracleProxy_PiiPattern) GetRegex() string {
+	if x != nil {
+		return x.Regex
+	}
+	return ""
+}
+
 var File_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto protoreflect.FileDescriptor
 
 const file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_rawDesc = "" +
 	"\n" +
-	"Kcontrib/envoy/extensions/filters/network/oracle_proxy/v3/oracle_proxy.proto\x120envoy.extensions.filters.network.oracle_proxy.v3\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"\xa2\x01\n" +
+	"Kcontrib/envoy/extensions/filters/network/oracle_proxy/v3/oracle_proxy.proto\x120envoy.extensions.filters.network.oracle_proxy.v3\x1a\x1dudpa/annotations/status.proto\x1a!udpa/annotations/versioning.proto\x1a\x17validate/validate.proto\"\xf7\x04\n" +
 	"\vOracleProxy\x12=\n" +
 	"\x18terminate_downstream_tls\x18\x01 \x01(\bH\x00R\x16terminateDownstreamTls\x88\x01\x01\x12&\n" +
-	"\fupstream_tls\x18\x02 \x01(\bH\x01R\vupstreamTls\x88\x01\x01B\x1b\n" +
+	"\fupstream_tls\x18\x02 \x01(\bH\x01R\vupstreamTls\x88\x01\x01\x12=\n" +
+	"\x1bblock_decision_metadata_key\x18\x03 \x01(\tR\x18blockDecisionMetadataKey\x129\n" +
+	"\x14risk_alert_threshold\x18\x04 \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskAlertThreshold\x129\n" +
+	"\x14risk_block_threshold\x18\x05 \x01(\rB\a\xfaB\x04*\x02\x18dR\x12riskBlockThreshold\x12r\n" +
+	"\x10dam_pii_patterns\x18\x06 \x03(\v2H.envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy.PiiPatternR\x0edamPiiPatterns\x12H\n" +
+	"\x1cdam_dlp_max_hits_per_pattern\x18\a \x01(\rB\t\xfaB\x06*\x04\x18\xff\xff\x03R\x17damDlpMaxHitsPerPattern\x12\x1f\n" +
+	"\vdam_enabled\x18\b \x01(\bR\n" +
+	"damEnabled\x1a?\n" +
+	"\n" +
+	"PiiPattern\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\x05regex\x18\x02 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x05regexB\x1b\n" +
 	"\x19_terminate_downstream_tlsB\x0f\n" +
 	"\r_upstream_tlsB\xcc\x01\xba\x80\xc8\xd1\x06\x02\x10\x02\n" +
 	">io.envoyproxy.envoy.extensions.filters.network.oracle_proxy.v3B\x10OracleProxyProtoP\x01Zngithub.com/envoyproxy/go-control-plane/contrib/envoy/extensions/filters/network/oracle_proxy/v3;oracle_proxyv3b\x06proto3"
@@ -99,16 +268,18 @@ func file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_
 	return file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_rawDescData
 }
 
-var file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_goTypes = []any{
-	(*OracleProxy)(nil), // 0: envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy
+	(*OracleProxy)(nil),            // 0: envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy
+	(*OracleProxy_PiiPattern)(nil), // 1: envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy.PiiPattern
 }
 var file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy.dam_pii_patterns:type_name -> envoy.extensions.filters.network.oracle_proxy.v3.OracleProxy.PiiPattern
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_init() }
@@ -123,7 +294,7 @@ func file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_rawDesc), len(file_contrib_envoy_extensions_filters_network_oracle_proxy_v3_oracle_proxy_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

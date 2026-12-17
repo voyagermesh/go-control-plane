@@ -38,8 +38,32 @@ const (
 //
 // Output line format (one per envelope, newline-terminated)::
 //
-//	{"ts":"<RFC3339>", "ns":"<namespace>",
-//	 "conn_id":<int>, "envelope": <full ProtobufStruct as JSON>}
+//	{"ts":"<RFC3339>", "ns":"<namespace>", "conn_id":<int>,
+//	 "event_kind":"request"|"response",
+//	 "envelope": <full ProtobufStruct as JSON>}
+//
+// “event_kind“ was previously emitted but undocumented here. It reports
+// whether the STATEMENT changed, not which direction data was flowing:
+// “response“ means this envelope carries the same “query.hash“ as the
+// last record emitted for this namespace on this connection, so it is an
+// update to the same statement; “request“ means the hash changed, or
+// there is no hash at all (handshake, PreLogin).
+//
+// It is not cosmetic. This filter samples a shared, mutable metadata
+// namespace on every read and write pass, so a record emitted when the hash
+// has just changed still carries the PREVIOUS statement's “response.*“
+// counters -- no response for the new statement has arrived yet. That is a
+// consequence of where this filter sits in the chain, not a defect to be
+// repaired. “event_kind“ is how a consumer knows those counters do not
+// belong to the statement named beside them, and a consumer that ignores it
+// will report exposures that never happened.
+//
+// The same three record fields are also published to dynamic metadata under
+// “envoy.filters.network.kubedb_dam_audit“ (“event_kind“, “ts“,
+// “conn_id“, “ns“) immediately before “access_logs“ fire, so a gRPC or
+// OpenTelemetry sink can carry what the file line carries::
+//
+//	%DYNAMIC_METADATA(envoy.filters.network.kubedb_dam_audit:event_kind)%
 //
 // File rotation / reopen-on-SIGHUP is delegated to Envoy's access log
 // manager (“AccessLogManager::createAccessLog“), so the same

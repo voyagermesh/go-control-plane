@@ -19,6 +19,128 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+func (m *MongoProxy_PiiPattern) MarshalVTStrict() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVTStrict(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MongoProxy_PiiPattern) MarshalToVTStrict(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVTStrict(dAtA[:size])
+}
+
+func (m *MongoProxy_PiiPattern) MarshalToSizedBufferVTStrict(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.Regex) > 0 {
+		i -= len(m.Regex)
+		copy(dAtA[i:], m.Regex)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Regex)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Name) > 0 {
+		i -= len(m.Name)
+		copy(dAtA[i:], m.Name)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MongoProxy_MaskingRule) MarshalVTStrict() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVTStrict(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MongoProxy_MaskingRule) MarshalToVTStrict(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVTStrict(dAtA[:size])
+}
+
+func (m *MongoProxy_MaskingRule) MarshalToSizedBufferVTStrict(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.ExemptRoles) > 0 {
+		for iNdEx := len(m.ExemptRoles) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.ExemptRoles[iNdEx])
+			copy(dAtA[i:], m.ExemptRoles[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ExemptRoles[iNdEx])))
+			i--
+			dAtA[i] = 0x32
+		}
+	}
+	if len(m.MaskChar) > 0 {
+		i -= len(m.MaskChar)
+		copy(dAtA[i:], m.MaskChar)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.MaskChar)))
+		i--
+		dAtA[i] = 0x2a
+	}
+	if m.ShowLast != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.ShowLast))
+		i--
+		dAtA[i] = 0x20
+	}
+	if m.Type != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Type))
+		i--
+		dAtA[i] = 0x18
+	}
+	if len(m.Columns) > 0 {
+		for iNdEx := len(m.Columns) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Columns[iNdEx])
+			copy(dAtA[i:], m.Columns[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Columns[iNdEx])))
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *MongoProxy) MarshalVTStrict() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
@@ -48,6 +170,62 @@ func (m *MongoProxy) MarshalToSizedBufferVTStrict(dAtA []byte) (int, error) {
 	if m.unknownFields != nil {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
+	}
+	if m.DamEnabled {
+		i--
+		if m.DamEnabled {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x60
+	}
+	if m.DamDlpMaxHitsPerPattern != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.DamDlpMaxHitsPerPattern))
+		i--
+		dAtA[i] = 0x58
+	}
+	if len(m.DamMaskingRules) > 0 {
+		for iNdEx := len(m.DamMaskingRules) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.DamMaskingRules[iNdEx].MarshalToSizedBufferVTStrict(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0x52
+		}
+	}
+	if len(m.DamPiiPatterns) > 0 {
+		for iNdEx := len(m.DamPiiPatterns) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.DamPiiPatterns[iNdEx].MarshalToSizedBufferVTStrict(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0x4a
+		}
+	}
+	if m.RiskBlockThreshold != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RiskBlockThreshold))
+		i--
+		dAtA[i] = 0x40
+	}
+	if m.RiskAlertThreshold != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RiskAlertThreshold))
+		i--
+		dAtA[i] = 0x38
+	}
+	if len(m.BlockDecisionMetadataKey) > 0 {
+		i -= len(m.BlockDecisionMetadataKey)
+		copy(dAtA[i:], m.BlockDecisionMetadataKey)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.BlockDecisionMetadataKey)))
+		i--
+		dAtA[i] = 0x32
 	}
 	if len(m.Commands) > 0 {
 		for iNdEx := len(m.Commands) - 1; iNdEx >= 0; iNdEx-- {
@@ -107,6 +285,60 @@ func (m *MongoProxy) MarshalToSizedBufferVTStrict(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *MongoProxy_PiiPattern) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Name)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Regex)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *MongoProxy_MaskingRule) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if len(m.Columns) > 0 {
+		for _, s := range m.Columns {
+			l = len(s)
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if m.Type != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.Type))
+	}
+	if m.ShowLast != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.ShowLast))
+	}
+	l = len(m.MaskChar)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if len(m.ExemptRoles) > 0 {
+		for _, s := range m.ExemptRoles {
+			l = len(s)
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
 func (m *MongoProxy) SizeVT() (n int) {
 	if m == nil {
 		return 0
@@ -139,6 +371,34 @@ func (m *MongoProxy) SizeVT() (n int) {
 			l = len(s)
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	l = len(m.BlockDecisionMetadataKey)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.RiskAlertThreshold != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.RiskAlertThreshold))
+	}
+	if m.RiskBlockThreshold != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.RiskBlockThreshold))
+	}
+	if len(m.DamPiiPatterns) > 0 {
+		for _, e := range m.DamPiiPatterns {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if len(m.DamMaskingRules) > 0 {
+		for _, e := range m.DamMaskingRules {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if m.DamDlpMaxHitsPerPattern != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.DamDlpMaxHitsPerPattern))
+	}
+	if m.DamEnabled {
+		n += 2
 	}
 	n += len(m.unknownFields)
 	return n
